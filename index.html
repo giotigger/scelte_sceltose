@@ -124,11 +124,11 @@
             flex-shrink: 0;
         }
 
-        /* Lista dei Film - Disposizione ottimizzata a 2 righe */
+        /* Lista dei Film - Approccio Flexbox per forzare le 3 colonne */
         .movie-grid {
-            display: grid;
-            /* Forza 3 colonne esatte su Desktop per creare la griglia 3x2 */
-            grid-template-columns: repeat(3, 1fr);
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
             gap: 2rem;
             margin-top: 1.5rem;
             width: 100%;
@@ -138,6 +138,10 @@
         }
 
         .movie-card {
+            /* Calcola esattamente 1/3 dello spazio meno il gap per riga */
+            flex: 0 0 calc(33.333% - 1.34rem);
+            max-width: calc(33.333% - 1.34rem);
+            
             background-color: var(--card-bg);
             border-radius: 0.75rem;
             overflow: hidden;
@@ -146,7 +150,6 @@
             position: relative;
             display: flex;
             flex-direction: column;
-            height: 100%;
         }
 
         .movie-card:hover {
@@ -203,7 +206,6 @@
             font-weight: bold;
             z-index: 10;
             box-shadow: 0 4px 6px rgba(0,0,0,0.4);
-            text-transform: uppercase;
         }
 
         .card-oldest { border: 2px solid var(--oldest-color); }
@@ -219,9 +221,9 @@
 
         /* Ottimizzazione Mobile & Tablet */
         @media (max-width: 900px) {
-            .movie-grid {
-                grid-template-columns: repeat(2, 1fr); /* 2 colonne su tablet */
-                gap: 1.5rem;
+            .movie-card {
+                flex: 0 0 calc(50% - 1rem); /* 2 colonne su tablet */
+                max-width: calc(50% - 1rem);
             }
         }
 
@@ -240,10 +242,9 @@
                 gap: 1rem;
             }
             
-            .movie-grid {
-                grid-template-columns: 1fr; /* 1 colonna su smartphone */
-                gap: 1.5rem;
-                padding: 0 1rem;
+            .movie-card {
+                flex: 0 0 100%; /* 1 colonna su smartphone */
+                max-width: 100%;
             }
         }
     </style>
@@ -288,7 +289,6 @@
         let validMovies = [];
         let fetchedPostersCache = {};
 
-        // Traduce le iniziali applicando le etichette corrette
         function getNomeSceltore(iniziale) {
             const char = iniziale ? iniziale.trim().toUpperCase() : "";
             if (char === "S") return "Simo";
@@ -378,10 +378,10 @@
 
                 if (movie === oldestMovie && movie.data) {
                     specialClass = "card-oldest";
-                    badgeText = '<span class="badge badge-oldest">👴 NONNO</span>';
+                    badgeText = '<span class="badge badge-oldest">👴 nonno</span>';
                 } else if (movie === newestMovie && movie.data) {
                     specialClass = "card-newest";
-                    badgeText = '<span class="badge badge-newest">👶 TROVATELLO</span>';
+                    badgeText = '<span class="badge badge-newest">👶 Trovatello</span>';
                 }
 
                 const imgId = `poster-${index}`;
