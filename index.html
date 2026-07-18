@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎬 Selettore Casuale Film</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --accent-color: #3b82f6;
+            --accent-hover: #2563eb;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --oldest-color: #f59e0b; /* Arancione per Nonno */
+            --newest-color: #10b981; /* Verde per Trovatello */
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            padding: 2rem 1rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1200px;
+            width: 100%;
+            text-align: center;
+        }
+
+        header {
+            margin-bottom: 2.5rem;
+        }
+
+        header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+            background: linear-gradient(to right, #3b82f6, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        header p {
+            color: var(--text-muted);
+        }
+
+        /* Sezione Estrazione */
+        .extraction-panel {
+            background-color: var(--card-bg);
+            padding: 2rem;
+            border-radius: 1rem;
+            margin-bottom: 3rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.3);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .btn {
+            background-color: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 0.75rem 2rem;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.5);
+        }
+
+        .btn:hover {
+            background-color: var(--accent-hover);
+            transform: translateY(-2px);
+        }
+
+        .btn:active {
+            transform: translateY(0);
+        }
+
+        #result-display {
+            min-height: 150px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+        }
+
+        .winner-card {
+            display: flex;
+            background: rgba(255,255,255,0.05);
+            padding: 1.5rem;
+            border-radius: 0.75rem;
+            max-width: 500px;
+            width: 100%;
+            gap: 1.5rem;
+            align-items: center;
+            animation: fadeIn 0.5s ease forwards;
+            text-align: left;
+            border: 2px solid var(--accent-color);
+        }
+
+        .winner-poster {
+            width: 100px;
+            height: 150px;
+            object-fit: cover;
+            border-radius: 0.5rem;
+            background-color: #334155;
+        }
+
+        /* Lista dei Film */
+        .movie-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 1.5rem;
+            margin-top: 1rem;
+        }
+
+        .movie-card {
+            background-color: var(--card-bg);
+            border-radius: 0.75rem;
+            overflow: hidden;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transition: transform 0.2s;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .movie-card:hover {
+            transform: translateY(-5px);
+        }
+
+        .poster-container {
+            position: relative;
+            width: 100%;
+            padding-top: 150%; /* Aspect ratio 2:3 */
+            background-color: #334155;
+        }
+
+        .movie-poster {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transition: opacity 0.3s ease;
+        }
+
+        .movie-info {
+            padding: 1rem;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            flex-grow: 1;
+            justify-content: space-between;
+        }
+
+        .movie-title {
+            font-size: 1.1rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            line-height: 1.3;
+        }
+
+        .movie-meta {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+        }
+
+        /* Badge Data di Scelta */
+        .badge {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            padding: 0.35rem 0.75rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            z-index: 10;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+            text-transform: uppercase;
+        }
+
+        .card-oldest { border: 2px solid var(--oldest-color); }
+        .badge-oldest { background-color: var(--oldest-color); color: #000; }
+
+        .card-newest { border: 2px solid var(--newest-color); }
+        .badge-newest { background-color: var(--newest-color); color: #000; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: scale(0.95); }
+            to { opacity: 1; transform: scale(1); }
+        }
+
+        @media (max-width: 600px) {
+            .winner-card {
+                flex-direction: column;
+                text-align: center;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <header>
+            <h1>🎬 Scelte Sceltose</h1>
+            <p>Lista dei film proposti e pronti per l'estrazione</p>
+        </header>
+
+        <!-- Pannello Estrazione -->
+        <div class="extraction-panel">
+            <button class="btn" id="extract-btn">🎲 ESTRAI UN FILM</button>
+            <div id="result-display">
+                <p style="color: var(--text-muted)">Clicca sul bottone per scegliere un film a caso!</p>
+            </div>
+        </div>
+
+        <!-- Sezione Catalogo Completo -->
+        <h2 style="text-align: left; margin-bottom: 1rem; font-size: 1.5rem;">🍿 Tutti i Film in Lista</h2>
+        <div class="movie-grid" id="movies-container">
+            <p>Caricamento dati in corso...</p>
+        </div>
+    </div>
+
+    <script>
+        const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/1HhW3ywRaqofhKivwbhKh_ZXguwQnS_6xpx5t2oKDbvk/export?format=csv&gid=0";
+        
+        // Immagine generica in caso Wikipedia non trovi nulla
+        const DEFAULT_POSTER = "https://images.unsplash.com/photo-1594909122845-11baa439b7bf?q=80&w=500&auto=format&fit=crop";
+
+        const BACKUP_DATA = [
+            { numero: "1", sceltore: "S", titolo: "Knives out 3 - Wake up dead man", data: "20251227" },
+            { numero: "2", sceltore: "G", titolo: "Frankenstein", data: "20260102" },
+            { numero: "3", sceltore: "S", titolo: "Itaca - Il ritorno", data: "20250809" },
+            { numero: "4", sceltore: "S", titolo: "Harry Potter e la pietra filosofale", data: "20241106" },
+            { numero: "5", sceltore: "S", titolo: "", data: "" },
+            { numero: "6", sceltore: "S", titolo: "Paddington in Perù", data: "20250608" }
+        ];
+
+        let validMovies = [];
+        let fetchedPostersCache = {}; // Salva le immagini trovate per non rifare le chiamate API
+
+        // Traduce le iniziali
+        function getNomeSceltore(iniziale) {
+            const char = iniziale ? iniziale.trim().toUpperCase() : "";
+            if (char === "S") return "Simo";
+            if (char === "G") return "Giò";
+            return iniziale; // Fallback se c'è un'altra lettera
+        }
+
+        // Formatta la data
+        function formatDate(dateStr) {
+            if (!dateStr || dateStr.length !== 8) return "N/D";
+            const yyyy = dateStr.substring(0, 4);
+            const mm = dateStr.substring(4, 6);
+            const dd = dateStr.substring(6, 8);
+            return `${dd}/${mm}/${yyyy}`;
+        }
+
+        // Ricerca immagine dinamica tramite le API di Wikipedia
+        async function fetchWikiPoster(title) {
+            if (fetchedPostersCache[title]) return fetchedPostersCache[title];
+
+            // Pulisce il titolo per aiutare il motore di ricerca di Wikipedia (es: toglie i sottotitoli lunghi dopo il trattino)
+            const cleanTitle = title.split('-')[0].trim() + " film";
+
+            // Prova prima su Wikipedia IT, poi su Wikipedia EN
+            const endpoints = [
+                `https://it.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanTitle)}&gsrlimit=1&prop=pageimages&format=json&pithumbsize=500&origin=*`,
+                `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanTitle)}&gsrlimit=1&prop=pageimages&format=json&pithumbsize=500&origin=*`
+            ];
+
+            for (let url of endpoints) {
+                try {
+                    const response = await fetch(url);
+                    const data = await response.json();
+                    if (data.query && data.query.pages) {
+                        const pageId = Object.keys(data.query.pages)[0];
+                        if (data.query.pages[pageId].thumbnail) {
+                            const imgUrl = data.query.pages[pageId].thumbnail.source;
+                            fetchedPostersCache[title] = imgUrl; // Salva in cache
+                            return imgUrl;
+                        }
+                    }
+                } catch (e) {
+                    console.warn("Errore durante la ricerca immagine per", title);
+                }
+            }
+            
+            // Se falliscono entrambe le ricerche, usa il default
+            fetchedPostersCache[title] = DEFAULT_POSTER;
+            return DEFAULT_POSTER;
+        }
+
+        function parseCSV(text) {
+            const lines = text.split("\n");
+            const movies = [];
+            for (let i = 1; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line || line.startsWith("VistiProssimi") || line.startsWith("Numero,")) break;
+                const columns = line.split(",");
+                if (columns.length >= 3) {
+                    movies.push({
+                        numero: columns[0]?.trim(),
+                        sceltore: getNomeSceltore(columns[1]),
+                        titolo: columns[2]?.trim(),
+                        data: columns[3]?.trim() || ""
+                    });
+                }
+            }
+            return movies;
+        }
+
+        function initApp(movieList) {
+            validMovies = movieList.filter(m => m.titolo && m.titolo.trim() !== "");
+
+            if (validMovies.length === 0) {
+                document.getElementById("movies-container").innerHTML = "<p>Nessun film valorizzato trovato.</p>";
+                return;
+            }
+
+            let oldestMovie = validMovies[0];
+            let newestMovie = validMovies[0];
+
+            validMovies.forEach(m => {
+                if (m.data && m.data < oldestMovie.data) oldestMovie = m;
+                if (m.data && m.data > newestMovie.data) newestMovie = m;
+            });
+
+            const container = document.getElementById("movies-container");
+            container.innerHTML = "";
+
+            validMovies.forEach((movie, index) => {
+                let specialClass = "";
+                let badgeText = "";
+
+                if (movie === oldestMovie && movie.data) {
+                    specialClass = "card-oldest";
+                    badgeText = '<span class="badge badge-oldest">👴 NONNO</span>';
+                } else if (movie === newestMovie && movie.data) {
+                    specialClass = "card-newest";
+                    badgeText = '<span class="badge badge-newest">👶 TROVATELLO</span>';
+                }
+
+                // Generiamo la card con l'immagine di default, assegnando un ID univoco all'immagine
+                const imgId = `poster-${index}`;
+                const cardHtml = `
+                    <div class="movie-card ${specialClass}">
+                        ${badgeText}
+                        <div class="poster-container">
+                            <img src="${DEFAULT_POSTER}" id="${imgId}" class="movie-poster" alt="${movie.titolo}">
+                        </div>
+                        <div class="movie-info">
+                            <h3 class="movie-title">${movie.titolo}</h3>
+                            <div class="movie-meta">
+                                <p><strong>Scelto da:</strong> ${movie.sceltore}</p>
+                                <p><strong>Data:</strong> ${formatDate(movie.data)}</p>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += cardHtml;
+
+                // Richiediamo l'immagine a Wikipedia in background
+                fetchWikiPoster(movie.titolo).then(url => {
+                    document.getElementById(imgId).src = url;
+                });
+            });
+        }
+
+        function extractMovie() {
+            if (validMovies.length === 0) return;
+
+            const display = document.getElementById("result-display");
+            display.innerHTML = "<p>Sto estraendo...</p>";
+
+            setTimeout(() => {
+                const randomIndex = Math.floor(Math.random() * validMovies.length);
+                const chosen = validMovies[randomIndex];
+                
+                // Usiamo l'immagine dalla cache se già trovata, altrimenti cerchiamo al volo
+                const posterUrl = fetchedPostersCache[chosen.titolo] || DEFAULT_POSTER;
+
+                display.innerHTML = `
+                    <div class="winner-card">
+                        <img src="${posterUrl}" class="winner-poster" alt="${chosen.titolo}" onerror="this.src='${DEFAULT_POSTER}'">
+                        <div>
+                            <span style="font-size: 0.8rem; color: var(--accent-color); font-weight: bold; letter-spacing: 1px;">FILM ESTRATTO</span>
+                            <h3 style="font-size: 1.4rem; margin: 0.2rem 0 0.5rem 0;">${chosen.titolo}</h3>
+                            <p style="font-size: 0.9rem; color: var(--text-muted);">Proposto da: <strong>${chosen.sceltore}</strong></p>
+                            <p style="font-size: 0.9rem; color: var(--text-muted);">Data inserimento: <strong>${formatDate(chosen.data)}</strong></p>
+                        </div>
+                    </div>
+                `;
+            }, 400);
+        }
+
+        window.addEventListener("DOMContentLoaded", () => {
+            fetch(SHEET_CSV_URL)
+                .then(response => {
+                    if (!response.ok) throw new Error("Network error");
+                    return response.text();
+                })
+                .then(text => {
+                    const parsed = parseCSV(text);
+                    initApp(parsed);
+                })
+                .catch(error => {
+                    console.warn("Uso dati offline", error);
+                    initApp(parseCSV("Numero,Sceltore,Titolo,Data di scelta\n" + BACKUP_DATA.map(d => `${d.numero},${d.sceltore},${d.titolo},${d.data}`).join("\n")));
+                });
+
+            document.getElementById("extract-btn").addEventListener("click", extractMovie);
+        });
+    </script>
+</body>
+</html>
