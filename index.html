@@ -434,7 +434,10 @@
         }
 
         window.addEventListener("DOMContentLoaded", () => {
-            fetch(SHEET_CSV_URL)
+            // Aggiungiamo un parametro casuale (_nocache) per evitare che il browser usi versioni salvate in cache
+            const noCacheUrl = `${SHEET_CSV_URL}&_nocache=${new Date().getTime()}`;
+
+            fetch(noCacheUrl)
                 .then(response => {
                     if (!response.ok) throw new Error("Network error");
                     return response.text();
