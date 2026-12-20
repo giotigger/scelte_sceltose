@@ -279,8 +279,14 @@
         };
 
         let validMovies = [];
-        let fetchedPostersCache = {};
-        let fetchedDurationsCache = {};
+        const metaCache = new Map();
+        let queueChain = Promise.resolve();
+
+        function enqueue(fn) {
+            const run = queueChain.then(fn, fn);
+            queueChain = run.catch(() => {});
+            return run;
+        }
 
         function getNomeSceltore(iniziale) {
             const char = iniziale ? iniziale.trim().toUpperCase() : "";
@@ -320,66 +326,65 @@
             return null;
         }
 
-        async function fetchWikiPoster(title) {
-            if (fetchedPostersCache[title]) return fetchedPostersCache[title];
-
-            const cleanTitle = title.split("-")[0].trim() + " film";
-            const endpoints = [
-                `https://it.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanTitle)}&gsrlimit=1&prop=pageimages&format=json&pithumbsize=500&origin=*`,
-                `https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanTitle)}&gsrlimit=1&prop=pageimages&format=json&pithumbsize=500&origin=*`
-            ];
-
-            for (const url of endpoints) {
-                try {
-                    const response = await fetch(url);
-                    if (!response.ok) continue;
-                    const data = await response.json();
-                    const pages = data?.query?.pages;
-                    if (!pages) continue;
-                    const pageId = Object.keys(pages)[0];
-                    const thumb = pages[pageId]?.thumbnail?.source;
-                    if (thumb) {
-                        fetchedPostersCache[title] = thumb;
-                        return thumb;
-                    }
-                } catch (e) {
-                    console.warn("Errore poster Wikipedia per", title, e);
-                }
-            }
-
-            fetchedPostersCache[title] = DEFAULT_POSTER;
-            return DEFAULT_POSTER;
+        async function fetchJsonNoTimeout(url) {
+            const res = await fetch(url, {
+                headers: { "Accept": "application/json" }
+            });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
         }
 
-        async function fetchWikiDuration(title) {
+        async function resolveWikiMetadata(title) {
             const key = title.trim().toLowerCase();
-            if (fetchedDurationsCache[key] !== undefined) return fetchedDurationsCache[key];
+            if (metaCache.has(key)) return metaCache.get(key);
 
-            const cleanTitle = title.split("-")[0].trim() + " film";
+            const baseTitle = title.split("-")[0].trim();
+            const queries = [
+                `${baseTitle} film`,
+                baseTitle
+            ];
             const langs = ["it", "en"];
 
+            let poster = null;
+            let duration = null;
+
             for (const lang of langs) {
-                try {
-                    const url = `https://${lang}.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(cleanTitle)}&gsrlimit=1&prop=extracts&exintro=1&explaintext=1&format=json&origin=*`;
-                    const res = await fetch(url);
-                    if (!res.ok) continue;
-                    const data = await res.json();
-                    const pages = data?.query?.pages;
-                    if (!pages) continue;
-                    const pageId = Object.keys(pages)[0];
-                    const parsed = parseDurationFromText(pages[pageId]?.extract || "");
-                    if (parsed) {
-                        fetchedDurationsCache[key] = parsed;
-                        return parsed;
+                for (const q of queries) {
+                    try {
+                        const searchUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=1&format=json&origin=*`;
+                        const searchData = await fetchJsonNoTimeout(searchUrl);
+                        const hit = searchData?.query?.search?.[0];
+                        if (!hit?.title) continue;
+
+                        const summaryUrl = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(hit.title)}`;
+                        const summary = await fetchJsonNoTimeout(summaryUrl);
+
+                        if (!poster) {
+                            poster = summary?.thumbnail?.source || summary?.originalimage?.source || null;
+                        }
+                        if (!duration) {
+                            duration = parseDurationFromText(summary?.extract || "");
+                        }
+                        if (poster && duration) break;
+                    } catch (_) {
+                        // Continua con query/lingua successiva senza tagliare
                     }
-                } catch (e) {
-                    console.warn(`Errore durata Wikipedia (${lang}) per`, title, e);
                 }
+                if (poster && duration) break;
             }
 
-            const fallback = MANUAL_DURATIONS[key] || null;
-            fetchedDurationsCache[key] = fallback;
-            return fallback;
+            const result = {
+                poster: poster || DEFAULT_POSTER,
+                duration: duration || MANUAL_DURATIONS[key] || null
+            };
+            metaCache.set(key, result);
+            return result;
+        }
+
+        function fetchWikiMetadataQueued(title) {
+            const key = title.trim().toLowerCase();
+            if (metaCache.has(key)) return Promise.resolve(metaCache.get(key));
+            return enqueue(() => resolveWikiMetadata(title));
         }
 
         function parseCSV(text) {
@@ -452,45 +457,37 @@
                 `;
                 container.innerHTML += cardHtml;
 
-                fetchWikiPoster(movie.titolo).then(url => {
-                    const el = document.getElementById(imgId);
-                    if (el) el.src = url;
-                });
-
-                fetchWikiDuration(movie.titolo).then(duration => {
-                    const el = document.getElementById(durId);
-                    if (el) el.textContent = formatDuration(duration);
+                fetchWikiMetadataQueued(movie.titolo).then(({ poster, duration }) => {
+                    const imgEl = document.getElementById(imgId);
+                    const durEl = document.getElementById(durId);
+                    if (imgEl && poster) imgEl.src = poster;
+                    if (durEl) durEl.textContent = formatDuration(duration);
                 });
             });
         }
 
-        function extractMovie() {
+        async function extractMovie() {
             if (validMovies.length === 0) return;
 
             const display = document.getElementById("result-display");
             display.innerHTML = "<p>Sto estraendo...</p>";
 
-            setTimeout(async () => {
-                const randomIndex = Math.floor(Math.random() * validMovies.length);
-                const chosen = validMovies[randomIndex];
-                const [posterUrl, duration] = await Promise.all([
-                    fetchWikiPoster(chosen.titolo),
-                    fetchWikiDuration(chosen.titolo)
-                ]);
+            const randomIndex = Math.floor(Math.random() * validMovies.length);
+            const chosen = validMovies[randomIndex];
+            const { poster, duration } = await fetchWikiMetadataQueued(chosen.titolo);
 
-                display.innerHTML = `
-                    <div class="winner-card">
-                        <img src="${posterUrl || DEFAULT_POSTER}" class="winner-poster" alt="${chosen.titolo}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${DEFAULT_POSTER}';">
-                        <div>
-                            <span style="font-size: 0.8rem; color: var(--accent-color); font-weight: bold; letter-spacing: 1px;">FILM ESTRATTO</span>
-                            <h3 style="font-size: 1.4rem; margin: 0.2rem 0 0.5rem 0;">${chosen.titolo}</h3>
-                            <p style="font-size: 0.9rem; color: var(--text-muted);">Creato da: <strong>${chosen.sceltore}</strong></p>
-                            <p style="font-size: 0.9rem; color: var(--text-muted);">Data inserimento: <strong>${formatDate(chosen.data)}</strong></p>
-                            <p style="font-size: 0.9rem; color: var(--text-muted);">Durata: <strong>${formatDuration(duration)}</strong></p>
-                        </div>
+            display.innerHTML = `
+                <div class="winner-card">
+                    <img src="${poster || DEFAULT_POSTER}" class="winner-poster" alt="${chosen.titolo}" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${DEFAULT_POSTER}';">
+                    <div>
+                        <span style="font-size: 0.8rem; color: var(--accent-color); font-weight: bold; letter-spacing: 1px;">FILM ESTRATTO</span>
+                        <h3 style="font-size: 1.4rem; margin: 0.2rem 0 0.5rem 0;">${chosen.titolo}</h3>
+                        <p style="font-size: 0.9rem; color: var(--text-muted);">Creato da: <strong>${chosen.sceltore}</strong></p>
+                        <p style="font-size: 0.9rem; color: var(--text-muted);">Data inserimento: <strong>${formatDate(chosen.data)}</strong></p>
+                        <p style="font-size: 0.9rem; color: var(--text-muted);">Durata: <strong>${formatDuration(duration)}</strong></p>
                     </div>
-                `;
-            }, 400);
+                </div>
+            `;
         }
 
         window.addEventListener("DOMContentLoaded", () => {
